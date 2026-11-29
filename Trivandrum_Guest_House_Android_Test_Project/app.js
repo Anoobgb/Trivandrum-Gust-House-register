@@ -77,6 +77,7 @@ async function saveEntry(e){
  if(clashes.length){toast("One or more selected rooms are already booked during these dates");return}
  const {error}=await db.from("guest_bookings").insert(b);
  if(error){toast("Booking not saved: "+error.message);return}
+ try{await writeActivity(b.id,"created",{guest_name:b.guest_name,rooms:b.rooms,checkin:b.checkin,checkout:b.checkout})}catch(err){toast("Booking saved, but activity history could not be saved: "+err.message)}
  await loadRecords();e.target.reset();$("employeeWrap").classList.add("hidden");$("employeeNumber").required=false;$("entryForm").classList.add("hidden");$("entryLock").classList.remove("hidden");switchTab("main");toast("Booking saved to shared register");
 }
 function renderCalendar(){
@@ -105,7 +106,7 @@ function roomInfo(date,room){
  $("editBookingId").value=b.id;$("editGuest").textContent=b.guest_name+" — "+b.rooms.join(", ");
  $("editCheckin").value=b.checkin;$("editCheckout").value=b.checkout;
  document.querySelectorAll("#editRoomChoices input").forEach(c=>c.checked=b.rooms.includes(c.value));
- $("editPanel").classList.remove("hidden");$("editPanel").scrollIntoView({behavior:"smooth",block:"center"});
+ $("editPanel").classList.remove("hidden");loadActivityHistory(b.id);$("editPanel").scrollIntoView({behavior:"smooth",block:"center"});
 }
 function isOccupying(b){return b.status==="active" && !isNormallyCompleted(b)}
 function checkoutDeadline(b){return new Date(b.checkout+"T10:00:00+05:30")}
@@ -114,6 +115,12 @@ function occupiesRoomOnDate(b,room,date){
  if(b.status!=="active"||!b.rooms.includes(room)||b.checkin>date||date>b.checkout)return false;
  if(date===b.checkout && date===todayISO() && Date.now()>=checkoutDeadline(b).getTime())return false;
  return true;
+}
+async function loadActivityHistory(bookingId){
+ $("activityHistory").textContent="Loading history…";
+ const {data,error}=await db.from("booking_activity").select("action,details,created_at").eq("booking_id",bookingId).order("created_at",{ascending:false});
+ if(error){$("activityHistory").textContent="Could not load history: "+error.message;return}
+ $("activityHistory").innerHTML=data&&data.length?data.map(x=>`<div class="card"><strong>${esc(x.action.replaceAll("_"," ").toUpperCase())}</strong><div class="meta">${new Date(x.created_at).toLocaleString("en-IN")}<br>${esc(JSON.stringify(x.details||{}))}</div></div>`).join(""):"No activity recorded yet.";
 }
 async function writeActivity(bookingId,action,details){
  const {error}=await db.from("booking_activity").insert({booking_id:bookingId,action,details,created_by:currentUser.id});
