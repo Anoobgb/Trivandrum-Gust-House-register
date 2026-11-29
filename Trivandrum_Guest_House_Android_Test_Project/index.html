@@ -56,8 +56,20 @@ button:disabled{opacity:.5}
 </style>
 </head>
 <body>
-<header><h1>🏡 Trivandrum Guest House</h1><p>Shared room register · Guest entry · Booking date edits</p></header>
-<main class="wrap">
+<header><h1>🏡 Trivandrum Guest House</h1><p>Shared online room register · 10-device access</p><button id="logoutBtn" class="outline hidden" style="float:right;margin-top:-28px;padding:7px 10px">Sign out</button></header>
+<section id="loginPanel" class="wrap">
+ <div class="panel" style="max-width:430px;margin:28px auto">
+  <h2>Staff Login</h2>
+  <p class="small">Sign in with the shared Trivandrum Guest House account.</p>
+  <form id="loginForm">
+   <label for="loginEmail">Email address</label><input id="loginEmail" type="email" value="trivandrumss@powergrid.in" autocomplete="username" required>
+   <label for="loginPassword">Password</label><input id="loginPassword" type="password" autocomplete="current-password" required>
+   <div class="actions"><button class="primary" id="loginSubmit" type="submit">Sign in</button></div>
+   <p id="loginError" class="small" role="alert"></p>
+  </form>
+ </div>
+</section>
+<main class="wrap hidden" id="appShell">
 <nav class="tabs">
 <button class="tab active" data-tab="main">Main Register</button>
 <button class="tab" data-tab="entry">New Entry</button>
@@ -107,12 +119,13 @@ button:disabled{opacity:.5}
 <div><label>Check-out date *</label><input name="checkout" type="date" required></div>
 </div>
 <div class="actions"><button class="primary" type="submit">Save Booking</button><button class="outline" type="button" id="cancelEntry">Cancel</button></div>
-<p class="small">Online multi-phone synchronisation is not active yet. A shared database must be connected before all 10 members can use the same live register.</p>
+<p class="small">Bookings are saved to the shared online register. Changes made by other signed-in devices will appear automatically.</p>
 </form>
 </div>
 </section>
 
 </main>
 <div id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="app.js"></script>
 </body></html>
