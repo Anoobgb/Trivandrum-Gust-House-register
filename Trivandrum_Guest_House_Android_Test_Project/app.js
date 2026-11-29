@@ -57,6 +57,9 @@ async function init(){
  $("cancelEntry").onclick=()=>{ $("entryForm").reset();$("entryForm").classList.add("hidden");$("entryLock").classList.remove("hidden");switchTab("main")};
  $("roomChoices").innerHTML=ROOMS.map(r=>`<label class="roomchoice"><input type="checkbox" name="rooms" value="${esc(r)}"><span>${esc(r)}</span></label>`).join("");
  $("cancelEdit").onclick=()=> $("editPanel").classList.add("hidden");
+ $("cancelBooking").onclick=cancelBooking;
+ $("forceCheckout").onclick=forceCheckout;
+ $("editRoomChoices").innerHTML=ROOMS.map(r=>`<label class="roomchoice"><input type="checkbox" name="editRooms" value="${esc(r)}"><span>${esc(r)}</span></label>`).join("");
  $("editForm").onsubmit=saveEdit;
  const {data:{session},error}=await db.auth.getSession();
  if(error){$("loginError").textContent=error.message;showLogin()}else await startSession(session);
@@ -70,7 +73,7 @@ async function saveEntry(e){
  const b={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),guest_name:f.get("guest_name").trim(),occupants:Number(f.get("occupants")),designation:f.get("designation"),employee_number:f.get("employee_number")||"",rooms,checkin:f.get("checkin"),checkout:f.get("checkout"),status:"active",created_at:new Date().toISOString(),created_by:currentUser.id};
  if(!rooms.length){toast("Select at least one room");return}
  if(b.checkout<=b.checkin){toast("Checkout date must be after check-in");return}
- const clashes=records.filter(x=>x.status==="active"&&x.checkin<b.checkout&&x.checkout>b.checkin&&x.rooms.some(r=>rooms.includes(r)));
+ const clashes=records.filter(x=>isOccupying(x)&&x.checkin<b.checkout&&x.checkout>b.checkin&&x.rooms.some(r=>rooms.includes(r)));
  if(clashes.length){toast("One or more selected rooms are already booked during these dates");return}
  const {error}=await db.from("guest_bookings").insert(b);
  if(error){toast("Booking not saved: "+error.message);return}
@@ -85,7 +88,7 @@ function renderCalendar(){
    const weekday=new Date(year,month,day).toLocaleDateString("en-IN",{weekday:"short"});
    html+=`<tr><th class="date-label"><span class="date-number">${day}</span><span class="date-week">${weekday}</span></th>`;
    ROOMS.forEach(room=>{
-    const booking=records.find(x=>x.status==="active"&&x.rooms.includes(room)&&x.checkin<=date&&date<x.checkout);
+    const booking=records.find(x=>occupiesRoomOnDate(x,room,date));
     const cls=booking?"booked":"vacant",title=booking?`Booked: ${booking.guest_name}`:"Vacant";
     html+=`<td><button type="button" class="roombox ${cls}" title="${esc(title)}" aria-label="${esc(date)} ${esc(room)} ${esc(title)}" data-date="${date}" data-room="${esc(room)}"></button></td>`;
    });html+="</tr>";
@@ -95,32 +98,76 @@ function renderCalendar(){
  $("calendar").querySelectorAll(".roombox").forEach(el=>el.onclick=()=>roomInfo(el.dataset.date,el.dataset.room));
 }
 function roomInfo(date,room){
- const b=records.find(x=>x.status==="active"&&x.rooms.includes(room)&&x.checkin<=date&&date<x.checkout);
+ const b=records.find(x=>occupiesRoomOnDate(x,room,date));
  if(!b){toast(room+" is vacant on "+fmt(date));return}
  const code=prompt(b.guest_name+" · "+room+" · "+fmt(b.checkin)+" to "+fmt(b.checkout)+"\nEnter edit passcode to change dates:");
  if(code===null)return;if(!ENTRY_CODES.includes(code)){toast("Incorrect passcode");return}
  $("editBookingId").value=b.id;$("editGuest").textContent=b.guest_name+" — "+b.rooms.join(", ");
  $("editCheckin").value=b.checkin;$("editCheckout").value=b.checkout;
+ document.querySelectorAll("#editRoomChoices input").forEach(c=>c.checked=b.rooms.includes(c.value));
  $("editPanel").classList.remove("hidden");$("editPanel").scrollIntoView({behavior:"smooth",block:"center"});
+}
+function isOccupying(b){return b.status==="active" && !isNormallyCompleted(b)}
+function checkoutDeadline(b){return new Date(b.checkout+"T10:00:00+05:30")}
+function isNormallyCompleted(b){return b.status==="active" && Date.now()>=checkoutDeadline(b).getTime()}
+function occupiesRoomOnDate(b,room,date){
+ if(b.status!=="active"||!b.rooms.includes(room)||b.checkin>date||date>b.checkout)return false;
+ if(date===b.checkout && date===todayISO() && Date.now()>=checkoutDeadline(b).getTime())return false;
+ return true;
+}
+async function writeActivity(bookingId,action,details){
+ const {error}=await db.from("booking_activity").insert({booking_id:bookingId,action,details,created_by:currentUser.id});
+ if(error)throw error;
 }
 async function saveEdit(e){
  e.preventDefault();const b=records.find(x=>x.id===$("editBookingId").value&&x.status==="active");
- if(!b){toast("Booking not found");return}
+ if(!b){toast("Booking not found or no longer active");return}
  const checkin=$("editCheckin").value,checkout=$("editCheckout").value;
+ const rooms=[...document.querySelectorAll("#editRoomChoices input:checked")].map(c=>c.value);
+ if(!rooms.length){toast("Select at least one room");return}
  if(!checkin||!checkout||checkout<=checkin){toast("Checkout date must be after check-in");return}
- const clashes=records.filter(x=>x.id!==b.id&&x.status==="active"&&x.checkin<checkout&&x.checkout>checkin&&x.rooms.some(r=>b.rooms.includes(r)));
- if(clashes.length){toast("Date change conflicts with another booking for one or more rooms");return}
- const {error}=await db.from("guest_bookings").update({checkin,checkout,updated_at:new Date().toISOString(),updated_by:currentUser.id}).eq("id",b.id);
- if(error){toast("Date update failed: "+error.message);return}
- $("editPanel").classList.add("hidden");await loadRecords();toast("Booking dates updated for all devices");
+ const clashes=records.filter(x=>x.id!==b.id&&isOccupying(x)&&x.checkin<checkout&&x.checkout>checkin&&x.rooms.some(r=>rooms.includes(r)));
+ if(clashes.length){toast("Date or room change conflicts with another booking");return}
+ const changes={};
+ if(checkin!==b.checkin)changes.checkin={from:b.checkin,to:checkin};
+ if(checkout!==b.checkout)changes.checkout={from:b.checkout,to:checkout};
+ if(JSON.stringify([...rooms].sort())!==JSON.stringify([...b.rooms].sort()))changes.rooms={from:b.rooms,to:rooms};
+ if(!Object.keys(changes).length){toast("No changes to save");return}
+ const {error}=await db.from("guest_bookings").update({rooms,checkin,checkout,updated_at:new Date().toISOString(),updated_by:currentUser.id}).eq("id",b.id);
+ if(error){toast("Booking update failed: "+error.message);return}
+ try{await writeActivity(b.id,"edited",changes)}catch(err){toast("Booking saved, but activity history could not be saved: "+err.message)}
+ $("editPanel").classList.add("hidden");await loadRecords();toast("Booking changes saved for all devices");
+}
+async function cancelBooking(){
+ const b=records.find(x=>x.id===$("editBookingId").value&&x.status==="active");if(!b)return;
+ const code=prompt("Enter edit passcode to cancel this booking:");if(code===null)return;
+ if(!ENTRY_CODES.includes(code)){toast("Incorrect passcode");return}
+ const reason=prompt("Cancellation reason (optional):")||"No reason provided";
+ if(!confirm("Cancel this booking and release its room(s)?"))return;
+ const {error}=await db.from("guest_bookings").update({status:"cancelled",checkout_reason:reason,actual_checkout_at:new Date().toISOString(),updated_at:new Date().toISOString(),updated_by:currentUser.id}).eq("id",b.id);
+ if(error){toast("Cancellation failed: "+error.message);return}
+ try{await writeActivity(b.id,"cancelled",{reason,rooms:b.rooms})}catch(err){toast("Cancelled, but history save failed: "+err.message)}
+ $("editPanel").classList.add("hidden");await loadRecords();toast("Booking cancelled and rooms released");
+}
+async function forceCheckout(){
+ const b=records.find(x=>x.id===$("editBookingId").value&&x.status==="active");if(!b)return;
+ const code=prompt("Enter edit passcode to force checkout:");if(code===null)return;
+ if(!ENTRY_CODES.includes(code)){toast("Incorrect passcode");return}
+ const reason=prompt("Reason for forced checkout:");if(reason===null||!reason.trim()){toast("Please enter a reason");return}
+ if(!confirm("Force checkout now and release the room(s) immediately?"))return;
+ const now=new Date(),localDate=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+ const {error}=await db.from("guest_bookings").update({status:"forced_checkout",checkout_reason:reason.trim(),actual_checkout_at:now.toISOString(),updated_at:now.toISOString(),updated_by:currentUser.id}).eq("id",b.id);
+ if(error){toast("Forced checkout failed: "+error.message);return}
+ try{await writeActivity(b.id,"forced_checkout",{reason:reason.trim(),rooms:b.rooms,actual_checkout_at:now.toISOString(),local_date:localDate})}catch(err){toast("Forced checkout saved, but history save failed: "+err.message)}
+ $("editPanel").classList.add("hidden");await loadRecords();toast("Forced checkout recorded; rooms released now");
 }
 function renderCompleted(){
- const completed=records.filter(x=>x.checkout&&x.checkout<=todayISO()).sort((a,b)=>b.checkout.localeCompare(a.checkout));
- $("completedList").innerHTML=completed.length?completed.map(b=>`<div class="card"><strong>${esc(b.guest_name)}</strong><div class="meta">${esc(b.rooms.join(", "))} · ${Number(b.occupants)||1} occupant(s)<br>${esc(b.designation||"")} ${b.employee_number?"· Employee No. "+esc(b.employee_number):""}<br>Check-in: ${fmt(b.checkin)} · Checkout: ${fmt(b.checkout)}</div></div>`).join(""):'<div class="empty">No completed bookings.</div>';
+ const completed=records.filter(x=>x.status!=="active"||isNormallyCompleted(x)).sort((a,b)=>(b.actual_checkout_at||b.checkout).localeCompare(a.actual_checkout_at||a.checkout));
+ $("completedList").innerHTML=completed.length?completed.map(b=>`<div class="card"><strong>${esc(b.guest_name)}</strong><div class="meta">${esc(b.rooms.join(", "))} · ${Number(b.occupants)||1} occupant(s)<br>${esc(b.designation||"")} ${b.employee_number?"· Employee No. "+esc(b.employee_number):""}<br>Check-in: ${fmt(b.checkin)} · Planned checkout: ${fmt(b.checkout)}<br>Status: ${esc(b.status==="cancelled"?"Cancelled":b.status==="forced_checkout"?"Forced checkout":"Completed")}${b.checkout_reason?"<br>Reason: "+esc(b.checkout_reason):""}</div></div>`).join(""):'<div class="empty">No completed bookings.</div>';
  $("clearCompleted").disabled=!completed.length;
 }
 async function clearCompleted(){
- const completed=records.filter(x=>x.checkout&&x.checkout<=todayISO());
+ const completed=records.filter(x=>x.status!=="active"||isNormallyCompleted(x));
  if(!completed.length){toast("There are no completed bookings to clear");return}
  const code=prompt("Enter passcode to clear completed bookings:");
  if(code===null)return;
