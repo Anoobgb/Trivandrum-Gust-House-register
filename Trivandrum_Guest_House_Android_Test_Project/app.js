@@ -50,6 +50,7 @@ async function init(){
  m.onchange=renderCalendar;y.onchange=renderCalendar;
  document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
  $("clearCompleted").onclick=clearCompleted;
+ $("downloadCompleted").onclick=downloadCompleted;
  $("loginForm").onsubmit=login;$("logoutBtn").onclick=logout;
  $("verifyEntry").onclick=verifyEntry;
  $("designation").onchange=()=>{const emp=$("designation").value==="Employee";$("employeeWrap").classList.toggle("hidden",!emp);$("employeeNumber").required=emp;if(!emp)$("employeeNumber").value=""};
@@ -168,10 +169,28 @@ async function forceCheckout(){
  try{await writeActivity(b.id,"forced_checkout",{reason:reason.trim(),rooms:b.rooms,actual_checkout_at:now.toISOString(),local_date:localDate})}catch(err){toast("Forced checkout saved, but history save failed: "+err.message)}
  $("editPanel").classList.add("hidden");await loadRecords();toast("Forced checkout recorded; rooms released now");
 }
+function downloadCompleted(){
+ const completed=records.filter(x=>x.status!=="active"||isNormallyCompleted(x)).sort((a,b)=>(b.actual_checkout_at||b.checkout).localeCompare(a.actual_checkout_at||a.checkout));
+ if(!completed.length){toast("There are no completed bookings to download");return}
+ const headers=["Guest Name","Occupants","Designation","Employee Number","Rooms","Check-in Date","Planned Checkout Date","Booking Status","Actual Checkout Time","Reason","Booking Created At"];
+ const csvCell=value=>{const s=String(value??"");return '"'+s.replace(/"/g,'""')+'"'};
+ const rows=completed.map(b=>[
+  b.guest_name,Number(b.occupants)||1,b.designation,b.employee_number,(b.rooms||[]).join("; "),
+  b.checkin,b.checkout,b.status==="cancelled"?"Cancelled":b.status==="forced_checkout"?"Forced checkout":"Completed",
+  b.actual_checkout_at?new Date(b.actual_checkout_at).toLocaleString("en-IN"):"",b.checkout_reason||"",b.created_at?new Date(b.created_at).toLocaleString("en-IN"):""
+ ]);
+ const csv="\\uFEFF"+[headers,...rows].map(row=>row.map(csvCell).join(",")).join("\\r\\n");
+ const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
+ const url=URL.createObjectURL(blob),link=document.createElement("a");
+ link.href=url;link.download="Trivandrum_Guest_House_Completed_Bookings_"+todayISO()+".csv";
+ document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ toast(completed.length+" completed booking(s) exported");
+}
 function renderCompleted(){
  const completed=records.filter(x=>x.status!=="active"||isNormallyCompleted(x)).sort((a,b)=>(b.actual_checkout_at||b.checkout).localeCompare(a.actual_checkout_at||a.checkout));
  $("completedList").innerHTML=completed.length?completed.map(b=>`<div class="card"><strong>${esc(b.guest_name)}</strong><div class="meta">${esc(b.rooms.join(", "))} · ${Number(b.occupants)||1} occupant(s)<br>${esc(b.designation||"")} ${b.employee_number?"· Employee No. "+esc(b.employee_number):""}<br>Check-in: ${fmt(b.checkin)} · Planned checkout: ${fmt(b.checkout)}<br>Status: ${esc(b.status==="cancelled"?"Cancelled":b.status==="forced_checkout"?"Forced checkout":"Completed")}${b.checkout_reason?"<br>Reason: "+esc(b.checkout_reason):""}</div></div>`).join(""):'<div class="empty">No completed bookings.</div>';
  $("clearCompleted").disabled=!completed.length;
+ $("downloadCompleted").disabled=!completed.length;
 }
 async function clearCompleted(){
  const completed=records.filter(x=>x.status!=="active"||isNormallyCompleted(x));
