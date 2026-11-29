@@ -113,5 +113,5 @@ async function saveEdit(e){
  if(error){toast("Date update failed: "+error.message);return}
  $("editPanel").classList.add("hidden");await loadRecords();toast("Booking dates updated for all devices");
 }
-function renderAll(){if(!initialized){return}renderCalendar()}
+function renderAll(){renderCalendar()}
 document.addEventListener("DOMContentLoaded",init);
