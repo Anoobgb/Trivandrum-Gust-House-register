@@ -182,7 +182,7 @@ async function downloadCompleted(){
   b.checkin,b.checkout,b.status==="cancelled"?"Cancelled":b.status==="forced_checkout"?"Forced checkout":"Completed",
   b.actual_checkout_at?new Date(b.actual_checkout_at).toLocaleString("en-IN"):"",b.checkout_reason||"",b.created_at?new Date(b.created_at).toLocaleString("en-IN"):""
  ]);
- const csv="\\uFEFF"+[headers,...rows].map(row=>row.map(csvCell).join(",")).join("\\r\\n");
+ const csv="\uFEFF"+[headers,...rows].map(row=>row.map(csvCell).join(",")).join("\r\n");
  const filename="Trivandrum_Guest_House_Completed_Bookings_"+todayISO()+".csv";
  try{
   const plugins=window.Capacitor?.Plugins;
