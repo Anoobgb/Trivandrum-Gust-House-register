@@ -84,18 +84,20 @@ button:disabled{opacity:.5}
 </div>
 <div class="legend"><span><i class="swatch green"></i>Vacant</span><span><i class="swatch yellow"></i>Booked</span></div>
 <div class="gridwrap"><table id="calendar"><thead></thead><tbody></tbody></table></div>
-<p class="small">Dates are shown as rows and all five rooms as columns. Green means vacant; yellow means booked. Tap a booked box and enter an authorised passcode to edit its dates. Rooms become vacant automatically after the checkout date.</p>
+<p class="small">Dates are shown as rows and all five rooms as columns. Green means vacant; yellow means booked. Tap a booked box and enter an authorised passcode to edit its dates. Rooms become vacant at 10:00 AM on the checkout date.</p>
 </div>
 <div id="editPanel" class="panel hidden">
-<h2>Edit Booking Dates</h2>
+<h2>Edit / Manage Booking</h2>
 <p id="editGuest" class="small"></p>
 <form id="editForm">
 <input type="hidden" id="editBookingId">
+<div><label>Rooms allocated *</label><div class="roomchoices" id="editRoomChoices"></div></div>
 <div class="formgrid">
 <div><label>Check-in date *</label><input id="editCheckin" type="date" required></div>
 <div><label>Check-out date *</label><input id="editCheckout" type="date" required></div>
 </div>
-<div class="actions"><button class="primary" type="submit">Save Date Changes</button><button class="outline" type="button" id="cancelEdit">Cancel</button></div>
+<div class="actions"><button class="primary" type="submit">Save Booking Changes</button><button class="outline" type="button" id="cancelBooking">Cancel Booking</button><button class="outline" type="button" id="forceCheckout">Force Checkout Now</button><button class="outline" type="button" id="cancelEdit">Close</button></div>
+<p class="small">Normal checkout is automatic at 10:00 AM on the checkout date. Cancellation and forced checkout are recorded in the activity history.</p>
 </form>
 </div>
 </section>
@@ -127,7 +129,7 @@ button:disabled{opacity:.5}
 <section id="completed" class="hidden">
  <div class="panel">
   <div class="row" style="justify-content:space-between"><h2>Completed Bookings</h2><button type="button" class="outline" id="clearCompleted">Clear completed</button></div>
-  <p class="small">Bookings with a checkout date of today or earlier appear here. Clear permanently deletes these records from the shared register.</p>
+  <p class="small">Normal checkout is completed automatically at 10:00 AM on the checkout date. Cancelled and forced-checkout bookings are also listed here. Clear permanently deletes these records from the shared register.</p>
   <div id="completedList"></div>
  </div>
 </section>
