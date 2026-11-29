@@ -187,3 +187,6 @@ async function clearCompleted(){
 }
 function renderAll(){renderCalendar();renderCompleted()}
 document.addEventListener("DOMContentLoaded",init);
+// Refresh the room register around the 10:00 AM checkout cutoff, even without a database change.
+setInterval(()=>{if(currentUser)renderAll()},30000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&currentUser)renderAll()});
