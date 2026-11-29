@@ -129,7 +129,7 @@ button:disabled{opacity:.5}
 
 <section id="completed" class="hidden">
  <div class="panel">
-  <div class="row" style="justify-content:space-between;align-items:center"><h2>Completed Bookings</h2><div class="actions" style="margin-top:0"><button type="button" class="outline" id="downloadCompleted">Download CSV</button><button type="button" class="outline" id="clearCompleted">Clear completed</button></div></div>
+  <h2>Completed Bookings</h2><div class="actions" style="margin-top:0;display:grid;grid-template-columns:1fr 1fr"><button type="button" class="blue" id="downloadCompleted" style="width:100%;min-height:46px">⬇ Download All Completed Bookings (CSV)</button><button type="button" class="outline" id="clearCompleted" style="width:100%;min-height:46px">Clear completed</button></div>
   <p class="small">Normal checkout is completed automatically at 10:00 AM on the checkout date. Cancelled and forced-checkout bookings are also listed here. Clear permanently deletes these records from the shared register.</p>
   <div id="completedList"></div>
  </div>
