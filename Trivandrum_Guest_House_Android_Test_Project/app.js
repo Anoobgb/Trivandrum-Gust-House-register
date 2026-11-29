@@ -169,9 +169,12 @@ async function forceCheckout(){
  try{await writeActivity(b.id,"forced_checkout",{reason:reason.trim(),rooms:b.rooms,actual_checkout_at:now.toISOString(),local_date:localDate})}catch(err){toast("Forced checkout saved, but history save failed: "+err.message)}
  $("editPanel").classList.add("hidden");await loadRecords();toast("Forced checkout recorded; rooms released now");
 }
-function downloadCompleted(){
+async function downloadCompleted(){
  const completed=records.filter(x=>x.status!=="active"||isNormallyCompleted(x)).sort((a,b)=>(b.actual_checkout_at||b.checkout).localeCompare(a.actual_checkout_at||a.checkout));
  if(!completed.length){toast("There are no completed bookings to download");return}
+ const code=prompt("Enter passcode to download completed bookings:");
+ if(code===null)return;
+ if(code!=="0007"){toast("Incorrect passcode");return}
  const headers=["Guest Name","Occupants","Designation","Employee Number","Rooms","Check-in Date","Planned Checkout Date","Booking Status","Actual Checkout Time","Reason","Booking Created At"];
  const csvCell=value=>{const s=String(value??"");return '"'+s.replace(/"/g,'""')+'"'};
  const rows=completed.map(b=>[
@@ -179,11 +182,32 @@ function downloadCompleted(){
   b.checkin,b.checkout,b.status==="cancelled"?"Cancelled":b.status==="forced_checkout"?"Forced checkout":"Completed",
   b.actual_checkout_at?new Date(b.actual_checkout_at).toLocaleString("en-IN"):"",b.checkout_reason||"",b.created_at?new Date(b.created_at).toLocaleString("en-IN"):""
  ]);
- const csv="\uFEFF"+[headers,...rows].map(row=>row.map(csvCell).join(",")).join("\r\n");
+ const csv="\\uFEFF"+[headers,...rows].map(row=>row.map(csvCell).join(",")).join("\\r\\n");
+ const filename="Trivandrum_Guest_House_Completed_Bookings_"+todayISO()+".csv";
+ try{
+  const plugins=window.Capacitor?.Plugins;
+  const fs=plugins?.Filesystem;
+  if(fs?.writeFile){
+   const base64=btoa(unescape(encodeURIComponent(csv)));
+   const saved=await fs.writeFile({path:filename,data:base64,directory:"DOCUMENTS",recursive:true});
+   const share=plugins?.Share;
+   if(share?.share&&saved?.uri){
+    try{await share.share({title:"Completed guest house bookings",text:"Completed booking export",url:saved.uri,dialogTitle:"Save completed bookings"});}
+    catch(shareError){toast("CSV saved in Documents. Sharing was not opened.");return}
+   }
+   toast("CSV saved successfully in Documents");
+   return;
+  }
+ }catch(err){
+  console.error("Native CSV export failed",err);
+  toast("Could not save CSV on this device: "+(err.message||err));
+  return;
+ }
+ // Browser fallback for the web version.
  const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
  const url=URL.createObjectURL(blob),link=document.createElement("a");
- link.href=url;link.download="Trivandrum_Guest_House_Completed_Bookings_"+todayISO()+".csv";
- document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),10000);
  toast(completed.length+" completed booking(s) exported");
 }
 function renderCompleted(){
