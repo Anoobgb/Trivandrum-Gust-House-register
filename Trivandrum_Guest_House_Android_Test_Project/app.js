@@ -179,7 +179,7 @@ function downloadCompleted(){
   b.checkin,b.checkout,b.status==="cancelled"?"Cancelled":b.status==="forced_checkout"?"Forced checkout":"Completed",
   b.actual_checkout_at?new Date(b.actual_checkout_at).toLocaleString("en-IN"):"",b.checkout_reason||"",b.created_at?new Date(b.created_at).toLocaleString("en-IN"):""
  ]);
- const csv="\\uFEFF"+[headers,...rows].map(row=>row.map(csvCell).join(",")).join("\\r\\n");
+ const csv="\uFEFF"+[headers,...rows].map(row=>row.map(csvCell).join(",")).join("\r\n");
  const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
  const url=URL.createObjectURL(blob),link=document.createElement("a");
  link.href=url;link.download="Trivandrum_Guest_House_Completed_Bookings_"+todayISO()+".csv";
