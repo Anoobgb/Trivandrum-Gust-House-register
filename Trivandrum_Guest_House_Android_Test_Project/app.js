@@ -3,7 +3,7 @@
 const SUPABASE_URL="https://ylsafzdlvsovelamrdkb.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY="sb_publishable_zho78WAMnuXUfOFp2SEZBg_PkeOz80n";
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{
- auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
+ auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}
 });
 const ROOMS=["Gemini 1","Gemini 2","Royal 1","Royal 2","VIP Room"];
 const ENTRY_CODES=["60608","60001"];
@@ -49,6 +49,7 @@ async function init(){
  y.value=String(now.getFullYear());
  m.onchange=renderCalendar;y.onchange=renderCalendar;
  document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+ $("clearCompleted").onclick=clearCompleted;
  $("loginForm").onsubmit=login;$("logoutBtn").onclick=logout;
  $("verifyEntry").onclick=verifyEntry;
  $("designation").onchange=()=>{const emp=$("designation").value==="Employee";$("employeeWrap").classList.toggle("hidden",!emp);$("employeeNumber").required=emp;if(!emp)$("employeeNumber").value=""};
@@ -62,7 +63,7 @@ async function init(){
  db.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>startSession(session),0)});
  initialized=true;
 }
-function switchTab(name){document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));["main","entry"].forEach(id=>$(id).classList.toggle("hidden",id!==name));}
+function switchTab(name){document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));["main","entry","completed"].forEach(id=>$(id).classList.toggle("hidden",id!==name));if(name==="completed")renderCompleted();}
 function verifyEntry(){if(ENTRY_CODES.includes($("entryPass").value)){ $("entryLock").classList.add("hidden");$("entryForm").classList.remove("hidden");$("entryPass").value="";}else toast("Incorrect passcode")}
 async function saveEntry(e){
  e.preventDefault();const f=new FormData(e.target);const rooms=f.getAll("rooms");
@@ -113,5 +114,22 @@ async function saveEdit(e){
  if(error){toast("Date update failed: "+error.message);return}
  $("editPanel").classList.add("hidden");await loadRecords();toast("Booking dates updated for all devices");
 }
-function renderAll(){renderCalendar()}
+function renderCompleted(){
+ const completed=records.filter(x=>x.checkout&&x.checkout<=todayISO()).sort((a,b)=>b.checkout.localeCompare(a.checkout));
+ $("completedList").innerHTML=completed.length?completed.map(b=>`<div class="card"><strong>${esc(b.guest_name)}</strong><div class="meta">${esc(b.rooms.join(", "))} · ${Number(b.occupants)||1} occupant(s)<br>${esc(b.designation||"")} ${b.employee_number?"· Employee No. "+esc(b.employee_number):""}<br>Check-in: ${fmt(b.checkin)} · Checkout: ${fmt(b.checkout)}</div></div>`).join(""):'<div class="empty">No completed bookings.</div>';
+ $("clearCompleted").disabled=!completed.length;
+}
+async function clearCompleted(){
+ const completed=records.filter(x=>x.checkout&&x.checkout<=todayISO());
+ if(!completed.length){toast("There are no completed bookings to clear");return}
+ const code=prompt("Enter passcode to clear completed bookings:");
+ if(code===null)return;
+ if(code!=="0007"){toast("Incorrect passcode");return}
+ if(!confirm("Permanently delete "+completed.length+" completed booking(s) from the shared register? This cannot be undone."))return;
+ const ids=completed.map(x=>x.id);
+ const {error}=await db.from("guest_bookings").delete().in("id",ids);
+ if(error){toast("Could not clear completed bookings: "+error.message);return}
+ await loadRecords();renderCompleted();toast("Completed bookings cleared from the shared register");
+}
+function renderAll(){renderCalendar();renderCompleted()}
 document.addEventListener("DOMContentLoaded",init);
