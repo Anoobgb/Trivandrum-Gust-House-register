@@ -1,0 +1,50 @@
+name: Deploy Guest House iPhone Web App
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "Trivandrum_Guest_House_Android_Test_Project/**"
+      - ".github/workflows/deploy-guest-house-pwa.yml"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: guest-house-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Prepare web app
+        run: |
+          mkdir -p _site
+          cp Trivandrum_Guest_House_Android_Test_Project/index.html _site/
+          cp Trivandrum_Guest_House_Android_Test_Project/app.js _site/
+          cp Trivandrum_Guest_House_Android_Test_Project/manifest.webmanifest _site/
+          cp Trivandrum_Guest_House_Android_Test_Project/service-worker.js _site/
+          cp Trivandrum_Guest_House_Android_Test_Project/icon.svg _site/
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
