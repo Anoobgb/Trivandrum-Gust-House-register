@@ -95,7 +95,7 @@ tr.today-row .date-number{color:#1d4ed8;font-weight:900}
 </div>
 <div class="legend"><span><i class="swatch green"></i>Vacant</span><span><i class="swatch yellow"></i>Booked</span></div>
 <div class="gridwrap"><table id="calendar"><thead></thead><tbody></tbody></table></div>
-<p class="small">Dates are shown as rows and all five rooms as columns. Green means vacant; yellow means booked. Tap a booked box and enter an authorised passcode to edit its dates. Rooms become vacant at 10:00 AM on the checkout date.</p>
+<p class="small">Dates are shown as rows and all five rooms as columns. Green means vacant; yellow means booked. Tap a booked box and enter an authorised passcode to edit its dates. Rooms become vacant at the recorded checkout time on the checkout date (11:00 AM by default).</p>
 </div>
 <div id="editPanel" class="panel hidden">
 <h2>Edit / Manage Booking</h2>
@@ -110,7 +110,7 @@ tr.today-row .date-number{color:#1d4ed8;font-weight:900}
 <div><label>Check-out time</label><input id="editCheckoutTime" type="time" value="11:00"></div>
 </div>
 <div class="actions"><button class="primary" type="submit">Save Booking Changes</button><button class="outline" type="button" id="cancelBooking">Cancel Booking</button><button class="outline" type="button" id="forceCheckout">Force Checkout Now</button><button class="outline" type="button" id="cancelEdit">Close</button></div>
-<p class="small">Normal checkout is automatic at 10:00 AM on the checkout date. Cancellation and forced checkout are recorded in the activity history.</p>
+<p class="small">Normal checkout is automatic at the recorded checkout time (11:00 AM by default). Cancellation and forced checkout are recorded in the activity history.</p>
 </form>
 <div class="panel" style="background:#f8faf9;margin-top:12px"><h2>Booking Activity History</h2><div id="activityHistory" class="small">Select a booking to view its history.</div></div>
 </div>
