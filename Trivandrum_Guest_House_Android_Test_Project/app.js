@@ -12,7 +12,12 @@ let currentUser=null;
 let channel=null;
 let initialized=false;
 const $=id=>document.getElementById(id);
-const todayISO=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
+const indiaParts=()=>Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date()).filter(p=>p.type!=="literal").map(p=>[p.type,p.value]));
+const todayISO=()=>{const p=indiaParts();return `${p.year}-${p.month}-${p.day}`};
+const indiaDateTime=(date,time)=>new Date(`${date}T${time||"11:00"}:00+05:30`);
+const bookingStart=b=>indiaDateTime(b.checkin,b.checkin_time||"11:00").getTime();
+const bookingEnd=b=>indiaDateTime(b.checkout,b.checkout_time||"11:00").getTime();
+const displayTime=t=>(t||"11:00").slice(0,5);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=s=>s?new Date(s+"T00:00:00").toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}):"";
 function toast(msg){$("toast").textContent=msg;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",2600)}
@@ -71,14 +76,14 @@ function switchTab(name){document.querySelectorAll(".tab").forEach(b=>b.classLis
 function verifyEntry(){if(ENTRY_CODES.includes($("entryPass").value)){ $("entryLock").classList.add("hidden");$("entryForm").classList.remove("hidden");$("entryPass").value="";}else toast("Incorrect passcode")}
 async function saveEntry(e){
  e.preventDefault();const f=new FormData(e.target);const rooms=f.getAll("rooms");
- const b={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),guest_name:f.get("guest_name").trim(),occupants:Number(f.get("occupants")),designation:f.get("designation"),employee_number:f.get("employee_number")||"",rooms,checkin:f.get("checkin"),checkout:f.get("checkout"),status:"active",created_at:new Date().toISOString(),created_by:currentUser.id};
+ const b={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),guest_name:f.get("guest_name").trim(),occupants:Number(f.get("occupants")),designation:f.get("designation"),employee_number:f.get("employee_number")||"",rooms,checkin:f.get("checkin"),checkin_time:f.get("checkin_time")||"11:00",checkout:f.get("checkout"),checkout_time:f.get("checkout_time")||"11:00",status:"active",created_at:new Date().toISOString(),created_by:currentUser.id};
  if(!rooms.length){toast("Select at least one room");return}
- if(b.checkout<=b.checkin){toast("Checkout date must be after check-in");return}
- const clashes=records.filter(x=>isOccupying(x)&&x.checkin<b.checkout&&x.checkout>b.checkin&&x.rooms.some(r=>rooms.includes(r)));
+ if(bookingEnd(b)<=bookingStart(b)){toast("Checkout must be later than check-in");return}
+ const clashes=records.filter(x=>isOccupying(x)&&bookingStart(x)<bookingEnd(b)&&bookingEnd(x)>bookingStart(b)&&x.rooms.some(r=>rooms.includes(r)));
  if(clashes.length){toast("One or more selected rooms are already booked during these dates");return}
  const {error}=await db.from("guest_bookings").insert(b);
  if(error){toast("Booking not saved: "+error.message);return}
- try{await writeActivity(b.id,"created",{guest_name:b.guest_name,rooms:b.rooms,checkin:b.checkin,checkout:b.checkout})}catch(err){toast("Booking saved, but activity history could not be saved: "+err.message)}
+ try{await writeActivity(b.id,"created",{guest_name:b.guest_name,rooms:b.rooms,checkin:b.checkin,checkin_time:b.checkin_time,checkout:b.checkout,checkout_time:b.checkout_time})}catch(err){toast("Booking saved, but activity history could not be saved: "+err.message)}
  await loadRecords();e.target.reset();$("employeeWrap").classList.add("hidden");$("employeeNumber").required=false;$("entryForm").classList.add("hidden");$("entryLock").classList.remove("hidden");switchTab("main");toast("Booking saved to shared register");
 }
 function renderCalendar(){
@@ -88,7 +93,7 @@ function renderCalendar(){
   for(let day=start;day<=Math.min(end,count);day++){
    const date=`${year}-${String(month+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
    const weekday=new Date(year,month,day).toLocaleDateString("en-IN",{weekday:"short"});
-   html+=`<tr><th class="date-label"><span class="date-number">${day}</span><span class="date-week">${weekday}</span></th>`;
+   html+=`<tr class="${date===todayISO()?"today-row":""}"><th class="date-label"><span class="date-number">${day}</span><span class="date-week">${weekday}</span></th>`;
    ROOMS.forEach(room=>{
     const booking=records.find(x=>occupiesRoomOnDate(x,room,date));
     const cls=booking?"booked":"vacant",title=booking?`Booked: ${booking.guest_name}`:"Vacant";
@@ -102,19 +107,21 @@ function renderCalendar(){
 function roomInfo(date,room){
  const b=records.find(x=>occupiesRoomOnDate(x,room,date));
  if(!b){toast(room+" is vacant on "+fmt(date));return}
- const code=prompt(b.guest_name+" · "+room+" · "+fmt(b.checkin)+" to "+fmt(b.checkout)+"\nEnter edit passcode to change dates:");
+ const code=prompt(b.guest_name+" · "+room+" · "+fmt(b.checkin)+" "+displayTime(b.checkin_time)+" to "+fmt(b.checkout)+" "+displayTime(b.checkout_time)+"\nEnter edit passcode to change dates:");
  if(code===null)return;if(!ENTRY_CODES.includes(code)){toast("Incorrect passcode");return}
  $("editBookingId").value=b.id;$("editGuest").textContent=b.guest_name+" — "+b.rooms.join(", ");
- $("editCheckin").value=b.checkin;$("editCheckout").value=b.checkout;
+ $("editCheckin").value=b.checkin;$("editCheckinTime").value=displayTime(b.checkin_time);$("editCheckout").value=b.checkout;$("editCheckoutTime").value=displayTime(b.checkout_time);
  document.querySelectorAll("#editRoomChoices input").forEach(c=>c.checked=b.rooms.includes(c.value));
  $("editPanel").classList.remove("hidden");loadActivityHistory(b.id);$("editPanel").scrollIntoView({behavior:"smooth",block:"center"});
 }
 function isOccupying(b){return b.status==="active" && !isNormallyCompleted(b)}
-function checkoutDeadline(b){return new Date(b.checkout+"T10:00:00+05:30")}
+function checkoutDeadline(b){return indiaDateTime(b.checkout,b.checkout_time||"11:00")}
 function isNormallyCompleted(b){return b.status==="active" && Date.now()>=checkoutDeadline(b).getTime()}
 function occupiesRoomOnDate(b,room,date){
  if(b.status!=="active"||!b.rooms.includes(room)||b.checkin>date||date>b.checkout)return false;
- if(date===b.checkout && date===todayISO() && Date.now()>=checkoutDeadline(b).getTime())return false;
+ const now=Date.now();
+ if(date===b.checkin&&date===todayISO()&&now<bookingStart(b))return false;
+ if(date===b.checkout&&date===todayISO()&&now>=bookingEnd(b))return false;
  return true;
 }
 async function loadActivityHistory(bookingId){
@@ -130,18 +137,21 @@ async function writeActivity(bookingId,action,details){
 async function saveEdit(e){
  e.preventDefault();const b=records.find(x=>x.id===$("editBookingId").value&&x.status==="active");
  if(!b){toast("Booking not found or no longer active");return}
- const checkin=$("editCheckin").value,checkout=$("editCheckout").value;
+ const checkin=$("editCheckin").value,checkin_time=$("editCheckinTime").value||"11:00",checkout=$("editCheckout").value,checkout_time=$("editCheckoutTime").value||"11:00";
  const rooms=[...document.querySelectorAll("#editRoomChoices input:checked")].map(c=>c.value);
  if(!rooms.length){toast("Select at least one room");return}
- if(!checkin||!checkout||checkout<=checkin){toast("Checkout date must be after check-in");return}
- const clashes=records.filter(x=>x.id!==b.id&&isOccupying(x)&&x.checkin<checkout&&x.checkout>checkin&&x.rooms.some(r=>rooms.includes(r)));
+ if(!checkin||!checkout||indiaDateTime(checkout,checkout_time)<=indiaDateTime(checkin,checkin_time)){toast("Checkout must be later than check-in");return}
+ const proposed={checkin,checkin_time,checkout,checkout_time};
+ const clashes=records.filter(x=>x.id!==b.id&&isOccupying(x)&&bookingStart(x)<bookingEnd(proposed)&&bookingEnd(x)>bookingStart(proposed)&&x.rooms.some(r=>rooms.includes(r)));
  if(clashes.length){toast("Date or room change conflicts with another booking");return}
  const changes={};
  if(checkin!==b.checkin)changes.checkin={from:b.checkin,to:checkin};
+ if(checkin_time!==(b.checkin_time||"11:00"))changes.checkin_time={from:b.checkin_time||"11:00",to:checkin_time};
  if(checkout!==b.checkout)changes.checkout={from:b.checkout,to:checkout};
+ if(checkout_time!==(b.checkout_time||"11:00"))changes.checkout_time={from:b.checkout_time||"11:00",to:checkout_time};
  if(JSON.stringify([...rooms].sort())!==JSON.stringify([...b.rooms].sort()))changes.rooms={from:b.rooms,to:rooms};
  if(!Object.keys(changes).length){toast("No changes to save");return}
- const {error}=await db.from("guest_bookings").update({rooms,checkin,checkout,updated_at:new Date().toISOString(),updated_by:currentUser.id}).eq("id",b.id);
+ const {error}=await db.from("guest_bookings").update({rooms,checkin,checkin_time,checkout,checkout_time,updated_at:new Date().toISOString(),updated_by:currentUser.id}).eq("id",b.id);
  if(error){toast("Booking update failed: "+error.message);return}
  try{await writeActivity(b.id,"edited",changes)}catch(err){toast("Booking saved, but activity history could not be saved: "+err.message)}
  $("editPanel").classList.add("hidden");await loadRecords();toast("Booking changes saved for all devices");
@@ -175,11 +185,11 @@ async function downloadCompleted(){
  const code=prompt("Enter passcode to download completed bookings:");
  if(code===null)return;
  if(code!=="0007"){toast("Incorrect passcode");return}
- const headers=["Guest Name","Occupants","Designation","Employee Number","Rooms","Check-in Date","Planned Checkout Date","Booking Status","Actual Checkout Time","Reason","Booking Created At"];
+ const headers=["Guest Name","Occupants","Designation","Employee Number","Rooms","Check-in Date","Check-in Time","Planned Checkout Date","Check-out Time","Booking Status","Actual Checkout Time","Reason","Booking Created At"];
  const csvCell=value=>{const s=String(value??"");return '"'+s.replace(/"/g,'""')+'"'};
  const rows=completed.map(b=>[
   b.guest_name,Number(b.occupants)||1,b.designation,b.employee_number,(b.rooms||[]).join("; "),
-  b.checkin,b.checkout,b.status==="cancelled"?"Cancelled":b.status==="forced_checkout"?"Forced checkout":"Completed",
+  b.checkin,displayTime(b.checkin_time),b.checkout,displayTime(b.checkout_time),b.status==="cancelled"?"Cancelled":b.status==="forced_checkout"?"Forced checkout":"Completed",
   b.actual_checkout_at?new Date(b.actual_checkout_at).toLocaleString("en-IN"):"",b.checkout_reason||"",b.created_at?new Date(b.created_at).toLocaleString("en-IN"):""
  ]);
  const csv="\uFEFF"+[headers,...rows].map(row=>row.map(csvCell).join(",")).join("\r\n");
@@ -212,7 +222,7 @@ async function downloadCompleted(){
 }
 function renderCompleted(){
  const completed=records.filter(x=>x.status!=="active"||isNormallyCompleted(x)).sort((a,b)=>(b.actual_checkout_at||b.checkout).localeCompare(a.actual_checkout_at||a.checkout));
- $("completedList").innerHTML=completed.length?completed.map(b=>`<div class="card"><strong>${esc(b.guest_name)}</strong><div class="meta">${esc(b.rooms.join(", "))} · ${Number(b.occupants)||1} occupant(s)<br>${esc(b.designation||"")} ${b.employee_number?"· Employee No. "+esc(b.employee_number):""}<br>Check-in: ${fmt(b.checkin)} · Planned checkout: ${fmt(b.checkout)}<br>Status: ${esc(b.status==="cancelled"?"Cancelled":b.status==="forced_checkout"?"Forced checkout":"Completed")}${b.checkout_reason?"<br>Reason: "+esc(b.checkout_reason):""}</div></div>`).join(""):'<div class="empty">No completed bookings.</div>';
+ $("completedList").innerHTML=completed.length?completed.map(b=>`<div class="card"><strong>${esc(b.guest_name)}</strong><div class="meta">${esc(b.rooms.join(", "))} · ${Number(b.occupants)||1} occupant(s)<br>${esc(b.designation||"")} ${b.employee_number?"· Employee No. "+esc(b.employee_number):""}<br>Check-in: ${fmt(b.checkin)} ${displayTime(b.checkin_time)} · Planned checkout: ${fmt(b.checkout)} ${displayTime(b.checkout_time)}<br>Status: ${esc(b.status==="cancelled"?"Cancelled":b.status==="forced_checkout"?"Forced checkout":"Completed")}${b.checkout_reason?"<br>Reason: "+esc(b.checkout_reason):""}</div></div>`).join(""):'<div class="empty">No completed bookings.</div>';
  $("clearCompleted").disabled=!completed.length;
  $("downloadCompleted").disabled=!completed.length;
 }
@@ -230,6 +240,6 @@ async function clearCompleted(){
 }
 function renderAll(){renderCalendar();renderCompleted()}
 document.addEventListener("DOMContentLoaded",init);
-// Refresh the room register around the 10:00 AM checkout cutoff, even without a database change.
+// Refresh the room register around booking check-in/check-out times, even without a database change.
 setInterval(()=>{if(currentUser)renderAll()},30000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&currentUser)renderAll()});
